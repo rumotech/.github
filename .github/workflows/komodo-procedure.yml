@@ -20,6 +20,13 @@ name: komodo-procedure
 # Desligado, este workflow termina verde sem chamar nada, e com `build` termina vermelho: quem promete um deploy
 # (a produção) põe a chave também no `if` do job, e desligado o job aparece como pulado.
 #
+# Com `environment`, o job roda nesse environment do repositório que chama. A produção guarda os quatro segredos
+# só no environment `producao`, restrito à branch `main` (Settings > Environments > Deployment branches): código de
+# PR nunca os vê, e um run fora da main é recusado antes de começar. Quem chama não pode pôr `environment:` no
+# próprio job (o GitHub não aceita a chave num job que chama um workflow reutilizável), por isso ela entra aqui.
+# Quem chama continua passando os segredos pelo nome, como abaixo: o GitHub entrega o valor do environment ao job
+# que o declara, e um segredo que quem chama não passa chega vazio. Sem `environment`, nada muda (homologação).
+#
 #   concurrency:          # um merge mais novo cancela a espera do anterior (a Procedure constrói a ponta)
 #     group: deploy-prod
 #     cancel-in-progress: true
@@ -33,6 +40,7 @@ name: komodo-procedure
 #         build: sai-bot-api
 #         ligado: ${{ vars.DEPLOY_PROD }}
 #         espera_minutos: 60
+#         environment: producao
 #       secrets:
 #         cf_access_client_id: ${{ secrets.PROD_CF_ACCESS_CLIENT_ID }}
 #         cf_access_client_secret: ${{ secrets.PROD_CF_ACCESS_CLIENT_SECRET }}
@@ -61,6 +69,10 @@ on:
         description: Quanto esperar no total, contando a fila quando o Komodo está ocupado (até 80)
         type: number
         default: 20
+      environment:
+        description: "Environment do repositório que chama em que o job roda, com os segredos dele (vazio: nenhum)"
+        type: string
+        default: ""
     # Optional so a caller can merge before the org secrets exist: switched off, nothing reads them. Switched on,
     # the step below refuses to run without all four.
     secrets:
@@ -78,6 +90,8 @@ permissions: {}
 jobs:
   procedure:
     runs-on: ubuntu-latest
+    # Empty for the homologation callers: the job runs with no environment, as before this input existed.
+    environment: ${{ inputs.environment }}
     # Backstop only: the step below stops itself after espera_minutos (at most 80).
     timeout-minutes: 90
     steps:
